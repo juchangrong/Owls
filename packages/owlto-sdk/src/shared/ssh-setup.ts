@@ -65,6 +65,8 @@ export type SshSetupErrorCode =
   | 'ssh_failed'
   | 'key_login'
   | 'unreachable'
+  /** "No route to host" on the local network: likely macOS's Local Network permission. */
+  | 'local_network'
   | 'host_key_changed'
   | 'host_key_rejected'
   | 'host_key_unavailable'
@@ -116,6 +118,10 @@ export type SshSetupState = {
   notes: SshSetupNote[]
   result: SshSetupResult | null
   error: { code: SshSetupErrorCode; detail: string | null } | null
+  /** This app's name as System Settings → Privacy & Security → Local Network lists it. */
+  appName: string | null
+  /** Whether packages built from this checkout can be found; a packaged app needs a choice. */
+  checkoutPackages: boolean
 }
 
 export function idleSshSetup(): SshSetupState {
@@ -127,6 +133,8 @@ export function idleSshSetup(): SshSetupState {
     hostKey: null,
     notes: [],
     result: null,
-    error: null
+    error: null,
+    appName: null,
+    checkoutPackages: false
   }
 }

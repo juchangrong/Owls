@@ -17,6 +17,14 @@ function checkoutPackagesDir(): string | null {
   return existsSync(dir) ? dir : null
 }
 
+/**
+ * The name System Settings → Privacy & Security → Local Network lists this app under: its
+ * bundle name when packaged; a dev run is the Electron bundle.
+ */
+function localNetworkAppName(): string {
+  return app.isPackaged ? app.getName() : 'Electron'
+}
+
 /** The `remote-ssh-setup-*` channels behind Add device → Mac over SSH; the Mac app only. */
 export function registerSshSetupIpc(
   handle: IpcHandle,
@@ -26,6 +34,7 @@ export function registerSshSetupIpc(
   const setup = new SshSetupService({
     home: () => app.getPath('home'),
     packagesDir: checkoutPackagesDir,
+    appName: localNetworkAppName,
     pair: (input) => remote.pair(input),
     removeDevice: (deviceId) => void remote.removeDevice(deviceId),
     localDeviceId: () => remote.overview().deviceId,

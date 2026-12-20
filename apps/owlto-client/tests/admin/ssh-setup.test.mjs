@@ -9,12 +9,16 @@ const require = createRequire(import.meta.url)
 const { OwltoError, SshSetupService, sshSetupScripts, sshSetupStartSchema, sshTargetSchema } =
   require('../../out/main/app/runtime.js')
 const {
+  addressHost,
   classifySshFailure,
+  isLocalNetworkHost,
+  isNoRoute,
   launchdPlist,
   newestPackage,
   pairingAddresses,
   parsePackageName,
   parsePreflight,
+  parseSshConfig,
   portBlocker,
   preflightNotes,
   shellQuote,
@@ -143,6 +147,46 @@ test('pairing tries recommended addresses, then the SSH host, then the rest', ()
   assert.equal(shellQuote('/tmp/a.tgz'), '/tmp/a.tgz')
 })
 
+test('local-network hosts are the ones macOS Local Network privacy covers', () => {
+  for (const host of [
+    '10.0.0.186',
+    '172.16.0.1',
+    '172.31.255.254',
+    '192.168.1.20',
+    '169.254.10.1',
+    'mini.local',
+    'Mini.Local.',
+    'fe80::1%en0',
+    '[fe80::1]',
+    'fd12:3456::1'
+  ])
+    assert.equal(isLocalNetworkHost(host), true, host)
+  for (const host of [
+    '172.32.0.1',
+    '172.15.0.1',
+    '8.8.8.8',
+    '100.101.102.103',
+    'mini.tailnet.ts.net',
+    'example.com',
+    '2001:db8::1',
+    'localhost'
+  ])
+    assert.equal(isLocalNetworkHost(host), false, host)
+  assert.equal(isNoRoute('ssh: connect to host 10.0.0.186 port 22: No route to host'), true)
+  assert.equal(isNoRoute('EHOSTUNREACH'), true)
+  assert.equal(isNoRoute('Connection refused'), false)
+  assert.equal(addressHost('10.0.0.186:47320'), '10.0.0.186')
+  assert.equal(addressHost('[fe80::1%en0]:47320'), 'fe80::1%en0')
+  assert.equal(addressHost('mini.local:47320'), 'mini.local')
+  assert.deepEqual(parseSshConfig('hostname 10.0.0.186\nport 2222\n'), {
+    host: '10.0.0.186',
+    port: 2222,
+    proxied: false
+  })
+  assert.equal(parseSshConfig('hostname mini\nproxyjump bastion\n').proxied, true)
+  assert.equal(parseSshConfig('hostname mini\nproxycommand none\n').proxied, false)
+})
+
 /** A Mac reachable over SSH, answering each command the setup sends. */
 function fakeMac({
   justPairedCode = '123456',
@@ -231,6 +275,7 @@ function setup(mac, overrides = {}) {
     run: mac.run,
     home: () => home,
     packagesDir: () => '/repo/apps/owlto-server/release',
+    touchLocalNetwork: async () => null,
     listDir: async () => [{ name: 'owlto-server-2026.12.1800-darwin-arm64.tar.gz', modifiedMs: 1 }],
     sha256: async () => 'f'.repeat(64),
     sleep: async () => {},
@@ -440,6 +485,100 @@ test('a Mac without the key, or another OS, fails with its own reason', async ()
     assert.equal(state.error.detail, 'Linux')
   } finally {
     other.cleanup()
+  }
+})
+
+test('a local-network Mac macOS keeps Owlto from reaching gets the Local Network hint', async () => {
+  // This process connects once first, so macOS can ask; a refusal stops before ssh runs.
+  const touched = []
+  const refusedMac = fakeMac({ sshHost: '10.0.0.186' })
+  const refused = setup(refusedMac, {
+    appName: () => 'Owlto Debug',
+    touchLocalNetwork: async (host, port) => {
+      touched.push(`${host}:${port}`)
+      return 'EHOSTUNREACH'
+    }
+  })
+  try {
+    refused.service.start({ target: 'me@10.0.0.186', mode: 'agent' })
+    const state = await refused.finished
+    assert.equal(state.error.code, 'local_network')
+    assert.match(state.error.detail, /EHOSTUNREACH 10\.0\.0\.186 port 22/)
+    assert.equal(state.appName, 'Owlto Debug')
+    assert.deepEqual(touched, ['10.0.0.186:22'])
+    assert.equal(
+      refusedMac.calls.some((call) => call.args.at(-1) === 'true'),
+      false
+    )
+  } finally {
+    refused.cleanup()
+  }
+  // ssh's own "No route to host": the hint on the local network, the plain reason elsewhere.
+  for (const [sshHost, code, touches] of [
+    ['192.168.1.20', 'local_network', 1],
+    ['203.0.113.5', 'unreachable', 0]
+  ]) {
+    const mac = fakeMac({ sshHost })
+    let count = 0
+    const run = setup(
+      {
+        ...mac,
+        run: async (command, args, options) =>
+          args.at(-1) === 'true'
+            ? {
+                code: 255,
+                stdout: '',
+                stderr: `ssh: connect to host ${sshHost} port 22: No route to host\n`
+              }
+            : mac.run(command, args, options)
+      },
+      {
+        touchLocalNetwork: async () => {
+          count++
+          return null
+        }
+      }
+    )
+    try {
+      run.service.start({ target: `me@${sshHost}`, mode: 'agent' })
+      const state = await run.finished
+      assert.equal(state.error.code, code, sshHost)
+      assert.equal(count, touches, sshHost)
+    } finally {
+      run.cleanup()
+    }
+  }
+  // Pairing refused the same way on a local address.
+  const blocked = setup(fakeMac(), {
+    pair: async () => {
+      throw new OwltoError('remote_unreachable', 'EHOSTUNREACH')
+    }
+  })
+  try {
+    blocked.service.start({ target: 'me@mini', mode: 'agent' })
+    const state = await blocked.finished
+    assert.equal(state.error.code, 'local_network')
+    assert.equal(state.steps[6].status, 'failed')
+  } finally {
+    blocked.cleanup()
+  }
+})
+
+test('a packaged app, with no checkout packages, says so in the state', () => {
+  const run = setup(fakeMac(), { packagesDir: () => null, appName: () => 'Owlto' })
+  try {
+    const state = run.service.snapshot()
+    assert.equal(state.checkoutPackages, false)
+    assert.equal(state.appName, 'Owlto')
+  } finally {
+    run.cleanup()
+  }
+  const checkout = setup(fakeMac())
+  try {
+    assert.equal(checkout.service.snapshot().checkoutPackages, true)
+    assert.equal(checkout.service.snapshot().appName, null)
+  } finally {
+    checkout.cleanup()
   }
 })
 

@@ -61,16 +61,61 @@ export function classifySshFailure(
   return 'ssh_failed'
 }
 
-/** `ssh -G` prints the resolved config; the host and port it would connect to. */
-export function parseSshConfig(text: string): { host: string; port: number } | null {
+/**
+ * `ssh -G` prints the resolved config: the host and port it would connect to, and whether a
+ * ProxyJump or ProxyCommand stands in between (then this Mac never dials that host itself).
+ */
+export function parseSshConfig(
+  text: string
+): { host: string; port: number; proxied: boolean } | null {
   let host: string | null = null
   let port = 22
+  let proxied = false
   for (const line of text.split('\n')) {
     const [key, value] = line.trim().split(/\s+/, 2)
     if (key === 'hostname' && value) host = value
     if (key === 'port' && value && /^\d+$/.test(value)) port = Number(value)
+    if ((key === 'proxyjump' || key === 'proxycommand') && value && value !== 'none') proxied = true
   }
-  return host ? { host, port } : null
+  return host ? { host, port, proxied } : null
+}
+
+/**
+ * Hosts macOS's Local Network privacy covers: private and link-local addresses and `.local`
+ * names. Without that permission a connection there fails as "No route to host" (EHOSTUNREACH),
+ * from the app and from any ssh it starts, while Terminal still gets through.
+ */
+export function isLocalNetworkHost(host: string): boolean {
+  const bare = host
+    .replace(/^\[|\]$/g, '')
+    .replace(/%.*$/, '')
+    .replace(/\.$/, '')
+    .toLowerCase()
+  if (bare.endsWith('.local')) return true
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(bare)
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])]
+    return (
+      a === 10 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 169 && b === 254)
+    )
+  }
+  // fe80::/10 is link-local, fc00::/7 unique local.
+  return bare.includes(':') && /^(fe[89ab][0-9a-f]|f[cd][0-9a-f]{2}):/.test(bare)
+}
+
+/** What macOS prints when a connection to the local network is refused for privacy. */
+export function isNoRoute(text: string): boolean {
+  return /No route to host|EHOSTUNREACH/i.test(text)
+}
+
+/** The host of a `host:port` or `[v6]:port` pairing address. */
+export function addressHost(address: string): string {
+  const v6 = /^\[([^\]]+)\]:\d+$/.exec(address)
+  if (v6) return v6[1]
+  return address.replace(/:\d+$/, '')
 }
 
 /** `ssh-keyscan` lines worth keeping: real keys, not its `#` comments. */

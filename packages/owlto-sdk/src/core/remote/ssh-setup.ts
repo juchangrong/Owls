@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { appendFile, chmod, mkdir, readdir, stat } from 'node:fs/promises'
+import { createConnection } from 'node:net'
 import { basename, join } from 'node:path'
 import { z } from 'zod'
 import type { RemotePaired } from '../../shared/remote.js'
@@ -16,12 +17,15 @@ import {
 import { OwltoError } from '../app/errors.js'
 import {
   AGENT_SCRIPT,
+  addressHost,
   CHECKSUM_SCRIPT,
   callCommand,
   classifySshFailure,
   daemonCommand,
   darwinArch,
   INSTALL_SCRIPT,
+  isLocalNetworkHost,
+  isNoRoute,
   keyscanLines,
   launchdLabel,
   launchdPlist,
@@ -53,6 +57,7 @@ const SSH_KEYGEN = '/usr/bin/ssh-keygen'
 const COMMAND_TIMEOUT_MS = 90_000
 const UPLOAD_TIMEOUT_MS = 20 * 60_000
 const DETAIL_LIMIT = 600
+const TOUCH_TIMEOUT_MS = 4000
 /** Pairing failures that mean "nobody answered at this address", so the next one is tried. */
 const UNANSWERED = new Set<string>(['remote_unreachable', 'remote_timeout'])
 
@@ -78,6 +83,13 @@ export type SshSetupDeps = {
   listDir?: (dir: string) => Promise<Array<{ name: string; modifiedMs: number }>>
   appendKnownHosts?: (lines: string[]) => Promise<void>
   sleep?: (ms: number) => Promise<void>
+  /** This app's name as System Settings → Privacy & Security → Local Network lists it. */
+  appName?: () => string
+  /**
+   * Opens one connection to a local-network host from this process and returns the system's
+   * error code, or null when it connected. Tests pass a fake.
+   */
+  touchLocalNetwork?: (host: string, port: number) => Promise<string | null>
 }
 
 /** A setup that stops with a reason the renderer words. */
@@ -121,6 +133,26 @@ export const nodeSshRunner: SshRunner = (command, args, { input, signal, timeout
     child.stdin.on('error', () => {})
     child.stdin.end(input ?? '')
   })
+
+/**
+ * macOS asks for Local Network permission only when a long-lived process of the app reaches the
+ * local network; it does not ask for the short-lived ssh the app starts, which then just fails
+ * with EHOSTUNREACH (Apple TN3179). So this process connects to the SSH port once first, to
+ * raise the prompt, and the answer also tells whether the permission is missing.
+ */
+export function touchLocalNetwork(host: string, port: number): Promise<string | null> {
+  return new Promise((resolve) => {
+    const socket = createConnection({ host, port })
+    const finish = (code: string | null) => {
+      clearTimeout(timer)
+      socket.destroy()
+      resolve(code)
+    }
+    const timer = setTimeout(() => finish('ETIMEDOUT'), TOUCH_TIMEOUT_MS)
+    socket.once('connect', () => finish(null))
+    socket.once('error', (error: NodeJS.ErrnoException) => finish(error.code ?? 'error'))
+  })
+}
 
 function fileSha256(path: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -167,8 +199,13 @@ export class SshSetupService {
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
   }
 
+  /** The setup, with what the renderer needs to word it for this app. */
   snapshot(): SshSetupState {
-    return this.state
+    return {
+      ...this.state,
+      appName: this.deps.appName?.() ?? null,
+      checkoutPackages: this.deps.packagesDir() !== null
+    }
   }
 
   /** Checks the input here: it comes from the renderer, password included. */
@@ -180,13 +217,13 @@ export class SshSetupService {
     this.state = { ...idleSshSetup(), status: 'running', target: input.target, mode: input.mode }
     this.emit()
     void this.execute(run)
-    return this.state
+    return this.snapshot()
   }
 
   /** The user's answer to the other Mac's host key. */
   trustHost(trust: boolean): SshSetupState {
     this.run?.answer?.(trust)
-    return this.state
+    return this.snapshot()
   }
 
   /** Stops a running setup, or clears a finished one. */
@@ -198,7 +235,7 @@ export class SshSetupService {
       this.state = idleSshSetup()
       this.emit()
     }
-    return this.state
+    return this.snapshot()
   }
 
   /** Stops a running setup when Owlto quits, also one waiting on the host key. */
@@ -208,7 +245,7 @@ export class SshSetupService {
   }
 
   private emit(): void {
-    this.deps.changed(this.state)
+    this.deps.changed(this.snapshot())
   }
 
   private step(
@@ -360,10 +397,29 @@ export class SshSetupService {
     })
     const resolved = parseSshConfig(config.stdout)
     run.sshHost = resolved?.host ?? null
+    const local = resolved !== null && !resolved.proxied && isLocalNetworkHost(resolved.host)
+    if (local) {
+      const failure = await (this.deps.touchLocalNetwork ?? touchLocalNetwork)(
+        resolved.host,
+        resolved.port
+      )
+      if (run.abort.signal.aborted) throw new Canceled()
+      if (failure === 'EHOSTUNREACH')
+        throw new SetupError(
+          'local_network',
+          `connect EHOSTUNREACH ${resolved.host} port ${resolved.port}`
+        )
+    }
+    const failed = (stderr: string): SetupError => {
+      const reason = classifySshFailure(stderr) ?? 'ssh_failed'
+      return new SetupError(
+        reason === 'unreachable' && local && isNoRoute(stderr) ? 'local_network' : reason,
+        tail(stderr)
+      )
+    }
     const first = await ssh.command('true', { allowFail: true, multiplex: false })
     if (first.code === 0) return
-    const reason = classifySshFailure(first.stderr)
-    if (reason) throw new SetupError(reason, tail(first.stderr))
+    if (classifySshFailure(first.stderr)) throw failed(first.stderr)
     if (!resolved) throw new SetupError('host_key_unavailable', tail(first.stderr))
     const scan = await this.exec(
       SSH_KEYSCAN,
@@ -397,9 +453,7 @@ export class SshSetupService {
     this.emit()
     await (this.deps.appendKnownHosts ?? ((added) => this.appendKnownHosts(added)))(lines)
     const second = await ssh.command('true', { allowFail: true, multiplex: false })
-    if (second.code !== 0) {
-      throw new SetupError(classifySshFailure(second.stderr) ?? 'ssh_failed', tail(second.stderr))
-    }
+    if (second.code !== 0) throw failed(second.stderr)
   }
 
   private async appendKnownHosts(lines: string[]): Promise<void> {
@@ -459,12 +513,18 @@ export class SshSetupService {
   ): Promise<{ paired: RemotePaired; address: string }> {
     const addresses = pairingAddresses(host.addresses, run.sshHost, host.port ?? REMOTE_ACCESS_PORT)
     let last: unknown = null
+    let blocked = false
     for (const address of addresses) {
       if (run.abort.signal.aborted) throw new Canceled()
       try {
         return { paired: await this.deps.pair({ address, code }), address }
       } catch (error) {
         last = error
+        blocked =
+          error instanceof OwltoError &&
+          error.code === 'remote_unreachable' &&
+          isNoRoute(error.message) &&
+          isLocalNetworkHost(addressHost(address))
         // A wrong code would fail at every address; only an address that does not answer moves on.
         if (!(error instanceof OwltoError) || !UNANSWERED.has(error.code)) break
       }
@@ -475,7 +535,10 @@ export class SshSetupService {
         : last instanceof Error
           ? last.message
           : ''
-    throw new SetupError('pair_failed', tail(`${reason} (${addresses.join(', ')})`))
+    throw new SetupError(
+      blocked ? 'local_network' : 'pair_failed',
+      tail(`${reason} (${addresses.join(', ')})`)
+    )
   }
 
   /**

@@ -20,6 +20,7 @@ export const sshSetupEn = {
   'remote.ssh.passwordHelp': 'Sent once over SSH to sudo on that Mac. Owlto doesn’t save it.',
   'remote.ssh.packageLabel': 'Server package',
   'remote.ssh.packageAuto': 'Newest one built in this checkout',
+  'remote.ssh.packageNone': 'Choose a package',
   'remote.ssh.packageChoose': 'Choose…',
   'remote.ssh.packageReset': 'Use automatic',
   'remote.ssh.packageHelp':
@@ -69,6 +70,8 @@ export const sshSetupEn = {
     'That Mac didn’t accept your SSH key. Run ssh-copy-id with this destination in Terminal, and turn on Remote Login on that Mac (System Settings → General → Sharing).',
   'remote.ssh.error.unreachable':
     'Couldn’t reach that Mac over SSH. Check the address, that it is awake, and that Remote Login is on.',
+  'remote.ssh.error.local_network':
+    'No route to that Mac. If it is awake and Terminal can reach it, macOS is keeping Owlto off the local network: turn on “{{app}}” in System Settings → Privacy & Security → Local Network, or choose Allow if macOS just asked, then try again. If it isn’t listed, quit and reopen Owlto and try again so macOS can ask.',
   'remote.ssh.error.host_key_changed':
     'That Mac’s host key changed since you last connected, which can mean someone is in between. If you reinstalled that Mac, remove its old key with ssh-keygen -R and try again.',
   'remote.ssh.error.host_key_rejected': 'You didn’t trust the host key, so nothing was installed.',
@@ -118,6 +121,7 @@ export const sshSetupZh: Record<keyof typeof sshSetupEn, string> = {
   'remote.ssh.passwordHelp': '只通过 SSH 交给那台 Mac 的 sudo 用一次，Owlto 不会保存。',
   'remote.ssh.packageLabel': '服务端安装包',
   'remote.ssh.packageAuto': '本仓库里最新构建的包',
+  'remote.ssh.packageNone': '请选择安装包',
   'remote.ssh.packageChoose': '选择…',
   'remote.ssh.packageReset': '改回自动',
   'remote.ssh.packageHelp':
@@ -164,6 +168,8 @@ export const sshSetupZh: Record<keyof typeof sshSetupEn, string> = {
     '那台 Mac 不接受你的 SSH 密钥。请在终端里对这个目标运行 ssh-copy-id，并在那台 Mac 上打开 远程登录（系统设置 → 通用 → 共享）。',
   'remote.ssh.error.unreachable':
     '无法通过 SSH 连到那台 Mac。请检查地址、它是否处于唤醒状态、远程登录是否打开。',
+  'remote.ssh.error.local_network':
+    '连不到那台 Mac（No route to host）。如果它开着、终端也能连上，就是 macOS 不允许 Owlto 访问本地网络：请在 系统设置 → 隐私与安全性 → 本地网络 里打开“{{app}}”；如果系统刚弹出询问，请选“允许”。然后点重试。如果列表里没有它，请退出并重新打开 Owlto 后再重试，让系统弹出询问。',
   'remote.ssh.error.host_key_changed':
     '那台 Mac 的主机密钥和上次连接时不同，可能有人在中间。如果你重装过那台 Mac，请用 ssh-keygen -R 删掉旧密钥后重试。',
   'remote.ssh.error.host_key_rejected': '你没有信任这个主机密钥，所以什么都没有安装。',

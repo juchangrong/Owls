@@ -35,10 +35,13 @@ function fileName(path: string): string {
 /** The target, how the server keeps running, and which package to install. */
 function SetupForm({
   form,
+  checkoutPackages,
   onChange,
   onStart
 }: {
   form: Form
+  /** False in a packaged app: it has no packages of its own, so the user chooses one. */
+  checkoutPackages: boolean
   onChange: (form: Form) => void
   onStart: () => Promise<void>
 }) {
@@ -46,7 +49,10 @@ function SetupForm({
   const pickPackage = useSshSetupStore((s) => s.pickPackage)
   const [pending, setPending] = useState(false)
   const target = sshTargetSchema.safeParse(form.target)
-  const ready = target.success && (form.mode === 'agent' || form.password.length > 0)
+  const ready =
+    target.success &&
+    (form.mode === 'agent' || form.password.length > 0) &&
+    (form.packagePath !== null || checkoutPackages)
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!ready || pending) return
@@ -102,7 +108,11 @@ function SetupForm({
       <div className="remote-ssh-field">
         <span>{t('remote.ssh.packageLabel')}</span>
         <div className="remote-ssh-package">
-          <code>{form.packagePath ? fileName(form.packagePath) : t('remote.ssh.packageAuto')}</code>
+          <code>
+            {form.packagePath
+              ? fileName(form.packagePath)
+              : t(checkoutPackages ? 'remote.ssh.packageAuto' : 'remote.ssh.packageNone')}
+          </code>
           <ActionButton
             size="sm"
             variant="outline"
@@ -114,7 +124,7 @@ function SetupForm({
           >
             {t('remote.ssh.packageChoose')}
           </ActionButton>
-          {form.packagePath ? (
+          {form.packagePath && checkoutPackages ? (
             <Button
               size="sm"
               variant="ghost"
@@ -243,7 +253,10 @@ function SetupProgress({
       {state.status === 'failed' && state.error ? (
         <div className="remote-ssh-card" role="alert">
           <p className="remote-error">
-            {t(`remote.ssh.error.${state.error.code}`, { detail: state.error.detail ?? '' })}
+            {t(`remote.ssh.error.${state.error.code}`, {
+              detail: state.error.detail ?? '',
+              app: state.appName ?? 'Owlto'
+            })}
           </p>
           {state.error.detail ? (
             <pre className="remote-ssh-detail">{state.error.detail}</pre>
@@ -311,7 +324,12 @@ export function SshSetupWizard({ onDone }: { onDone: () => void }) {
   return (
     <div className="remote-ssh">
       {state.status === 'idle' ? (
-        <SetupForm form={form} onChange={setForm} onStart={begin} />
+        <SetupForm
+          form={form}
+          checkoutPackages={state.checkoutPackages}
+          onChange={setForm}
+          onStart={begin}
+        />
       ) : (
         <SetupProgress
           state={state}
