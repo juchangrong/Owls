@@ -23,6 +23,7 @@ import {
 } from '@owlto/sdk/core/miniapps/ai.js'
 import { MiniappSharing } from '@owlto/sdk/core/miniapps/sharing.js'
 import { MiniappSkillInstaller } from '@owlto/sdk/core/miniapps/skill.js'
+import type { SshSetupService } from '@owlto/sdk/core/remote/ssh-setup.js'
 import type { SecretCipher } from '@owlto/sdk/core/router/credentials.js'
 import { ephemeralEngineFactory } from '@owlto/sdk/core/router/engines/factory.js'
 import { PREVIEW_SCHEME } from '@owlto/sdk/core/router/task-artifacts.js'
@@ -82,6 +83,7 @@ import {
   workerWorktreesRoot,
   workspaceHome
 } from '../owlto-paths.js'
+import { registerSshSetupIpc } from '../remote/ssh-setup-ipc.js'
 import { createSimulator } from '../simulator/electron.js'
 import type { SimulatorHostClient } from '../simulator/host-client.js'
 import { registerSimulatorIpc } from '../simulator/ipc.js'
@@ -131,6 +133,8 @@ let browserGate: CdpGate | null = null
 let simulator: SimulatorService | null = null
 let appStoreWatcher: AppStoreWatcher | null = null
 let simulatorHost: SimulatorHostClient | null = null
+/** Add device → Mac over SSH; its ssh processes stop when Owlto quits. */
+let sshSetup: SshSetupService | null = null
 /** Quitting waits once for queued analytics events, then quits for real. */
 let analyticsFlushed = false
 let quitApproved = false
@@ -532,6 +536,7 @@ void app
       settings: () => host.snapshot().settings,
       save: (next) => host.saveSettings(next)
     })
+    sshSetup = registerSshSetupIpc(handle, owlto.remote, () => window)
     const miniappOpen = miniappOpener({
       miniapps,
       windows: miniappWindows,
@@ -616,6 +621,7 @@ app.on('will-quit', (event) => {
     void core.flushAnalytics().finally(() => app.quit())
     return
   }
+  sshSetup?.close()
   miniappHotkeys?.stop()
   miniappWindows.closeAll()
   miniappPanels.closeAll()

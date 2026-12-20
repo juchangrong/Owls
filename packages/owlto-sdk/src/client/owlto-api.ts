@@ -11,6 +11,7 @@ import type {
 } from '../shared/miniapps.js'
 import type { RemoteEventEnvelope, RemoteOverview } from '../shared/remote.js'
 import type { SimulatorSnapshot } from '../shared/simulator.js'
+import type { SshSetupState } from '../shared/ssh-setup.js'
 import type { UpdateSnapshot } from '../shared/updates.js'
 
 /**
@@ -174,7 +175,14 @@ export function createOwltoApi(t: OwltoTransport, options: OwltoApiOptions): Owl
       peerAsks: () => t.invoke('owlto:remote-peer-asks'),
       call: (input) => t.invoke('owlto:remote-call', input),
       onEvent: (listener) => t.on<RemoteEventEnvelope>('owlto:remote-event', listener),
-      onChanged: (listener) => t.on<RemoteOverview>('owlto:remote-changed', listener)
+      onChanged: (listener) => t.on<RemoteOverview>('owlto:remote-changed', listener),
+      sshSetupState: () => t.invoke('owlto:remote-ssh-setup-state'),
+      sshSetupStart: (input) => t.invoke('owlto:remote-ssh-setup-start', input),
+      sshSetupTrustHost: (trust) => t.invoke('owlto:remote-ssh-setup-trust-host', trust),
+      sshSetupCancel: () => t.invoke('owlto:remote-ssh-setup-cancel'),
+      sshSetupPickPackage: () => t.invoke('owlto:remote-ssh-setup-pick-package'),
+      onSshSetupChanged: (listener) =>
+        t.on<SshSetupState>('owlto:remote-ssh-setup-changed', listener)
     },
     browser: {
       surface: options.browserSurface,

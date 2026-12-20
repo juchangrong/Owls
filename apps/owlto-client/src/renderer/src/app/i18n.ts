@@ -13,6 +13,7 @@ import { miniappsEn, miniappsZh } from '../miniapps/i18n'
 import { onboardingEn, onboardingZh } from '../onboarding/i18n'
 import { projectsPageEn, projectsPageZh } from '../projects/i18n'
 import { remoteEn, remoteZh } from '../remote/i18n'
+import { sshSetupEn, sshSetupZh } from '../remote/ssh-setup-i18n'
 import { routerEn, routerZh } from '../router/i18n'
 import { workerComposerEn, workerComposerZh } from '../router/i18n-worker-composer'
 import { simulatorEn, simulatorZh } from '../simulator/i18n'
@@ -483,7 +484,8 @@ void i18next.use(initReactI18next).init({
         ...appStoreEn,
         ...appStoreVersionsEn,
         ...appStoreNoticesEn,
-        ...remoteEn
+        ...remoteEn,
+        ...sshSetupEn
       }
     },
     'zh-CN': {
@@ -514,7 +516,8 @@ void i18next.use(initReactI18next).init({
         ...appStoreZh,
         ...appStoreVersionsZh,
         ...appStoreNoticesZh,
-        ...remoteZh
+        ...remoteZh,
+        ...sshSetupZh
       }
     }
   },

@@ -530,3 +530,148 @@ dialog.remote-detail .owlto-setting-row {
 .remote-detail-check .remote-safety-code {
   margin: 0;
 }
+
+/* Add device → Mac over SSH: the form, then the steps as they run. */
+.remote-ssh {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+.remote-ssh-form,
+.remote-ssh-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.remote-ssh-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--owl-text-sm);
+}
+.remote-ssh-field > span {
+  font-weight: 600;
+}
+.remote-ssh-field > small {
+  color: var(--color-muted-foreground);
+  font-size: var(--owl-text-xs);
+  line-height: var(--owl-leading-normal);
+}
+.remote-ssh-field .router-input {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--owl-radius-sm);
+}
+.remote-ssh-form .remote-error {
+  margin: 0;
+}
+.remote-ssh-package {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.remote-ssh-package > code {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 6px 10px;
+  border-radius: var(--owl-radius-sm);
+  background: color-mix(in srgb, var(--color-foreground) 6%, transparent);
+  font-size: var(--owl-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.remote-ssh-actions {
+  display: flex;
+  gap: 8px;
+}
+.remote-ssh-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--owl-text-sm);
+}
+.remote-ssh-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-muted-foreground);
+}
+.remote-ssh-steps li > svg {
+  flex-shrink: 0;
+}
+.remote-ssh-steps li[data-status="running"],
+.remote-ssh-steps li[data-status="done"] {
+  color: var(--color-foreground);
+}
+.remote-ssh-steps li[data-status="done"] > svg {
+  color: var(--owl-run);
+}
+.remote-ssh-steps li[data-status="failed"] {
+  color: var(--owl-bad);
+}
+.remote-ssh-steps li > small {
+  overflow: hidden;
+  margin-left: auto;
+  color: var(--color-muted-foreground);
+  font-size: var(--owl-text-xs);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.remote-ssh-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--owl-radius-md);
+  font-size: var(--owl-text-sm);
+}
+.remote-ssh-card > strong,
+.remote-just-paired > strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.remote-ssh-card .remote-error {
+  margin: 0;
+}
+.remote-ssh-fingerprints {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.remote-ssh-fingerprints code,
+.remote-ssh-detail {
+  font-size: var(--owl-text-xs);
+  word-break: break-all;
+}
+.remote-ssh-detail {
+  max-height: 160px;
+  margin: 0;
+  overflow: auto;
+  padding: 8px;
+  border-radius: var(--owl-radius-sm);
+  background: color-mix(in srgb, var(--color-foreground) 6%, transparent);
+  white-space: pre-wrap;
+}
+.remote-ssh-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--owl-wait);
+  font-size: var(--owl-text-xs);
+  line-height: var(--owl-leading-normal);
+}

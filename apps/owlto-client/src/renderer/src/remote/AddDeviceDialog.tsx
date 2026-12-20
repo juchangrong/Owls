@@ -12,8 +12,10 @@ import { Dialog } from '@renderer/components/ui/dialog'
 import {
   ArrowLeftIcon,
   ChevronRightIcon,
+  type IconComponent,
   LaptopIcon,
   SmartphoneIcon,
+  TerminalIcon,
   XIcon
 } from '@renderer/components/ui/icons'
 import { type FormEvent, useState } from 'react'
@@ -21,9 +23,10 @@ import { useTranslation } from 'react-i18next'
 import { failureMessage } from '../app/failures'
 import { PairWizard } from './PairWizard'
 import { JustPaired, LanCode, SafetyCode } from './pairing'
+import { SshSetupWizard } from './SshSetupWizard'
 import { useRemoteStore } from './store'
 
-export type AddDeviceStart = 'choose' | 'phone' | 'phone-code' | 'mac'
+export type AddDeviceStart = 'choose' | 'phone' | 'phone-code' | 'mac' | 'ssh'
 
 /** What the other Mac's fields hold: a pasted same-network invite, or its address and code. */
 function pairInput(address: string, code: string): RemoteMacPair | null {
@@ -150,13 +153,17 @@ function PairMac({ overview, onDone }: { overview: RemoteOverview; onDone: () =>
   )
 }
 
-/** The first step: an iPhone, or a Mac on the same network. Account Macs need no adding. */
-function Choose({ onPick }: { onPick: (start: 'phone' | 'mac') => void }) {
+/**
+ * The first step: an iPhone, a Mac on the same network, or (in the Mac app, which has ssh) a
+ * Mac this one sets up over SSH. Account Macs need no adding.
+ */
+function Choose({ onPick }: { onPick: (start: 'phone' | 'mac' | 'ssh') => void }) {
   const { t } = useTranslation()
-  const options = [
+  const options: ReadonlyArray<{ value: 'phone' | 'mac' | 'ssh'; icon: IconComponent }> = [
     { value: 'phone', icon: SmartphoneIcon },
-    { value: 'mac', icon: LaptopIcon }
-  ] as const
+    { value: 'mac', icon: LaptopIcon },
+    ...(window.owltoPlatform === 'darwin' ? [{ value: 'ssh' as const, icon: TerminalIcon }] : [])
+  ]
   return (
     <div className="remote-add-choose">
       <p className="remote-add-note">{t('remote.add.accountNote')}</p>
@@ -182,7 +189,7 @@ function Choose({ onPick }: { onPick: (start: 'phone' | 'mac') => void }) {
   )
 }
 
-/** Settings → Devices → Add device: an iPhone by QR code, or a Mac on the same network. */
+/** Settings → Devices → Add device: an iPhone by QR code, a Mac on the same network, or over SSH. */
 export function AddDeviceDialog({
   overview,
   start,
@@ -198,9 +205,11 @@ export function AddDeviceDialog({
   const title =
     step === 'mac'
       ? t('remote.lan.title')
-      : wide
-        ? t('remote.add.option.phone')
-        : t('remote.add.title')
+      : step === 'ssh'
+        ? t('remote.ssh.title')
+        : wide
+          ? t('remote.add.option.phone')
+          : t('remote.add.title')
   return (
     <Dialog
       onClose={onClose}
@@ -236,6 +245,7 @@ export function AddDeviceDialog({
         />
       ) : null}
       {step === 'mac' ? <PairMac overview={overview} onDone={onClose} /> : null}
+      {step === 'ssh' ? <SshSetupWizard onDone={onClose} /> : null}
     </Dialog>
   )
 }

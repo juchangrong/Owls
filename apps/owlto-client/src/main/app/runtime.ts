@@ -144,6 +144,8 @@ export {
 export { openFromClient, openPush, sealForHost, sealPush } from '@owlto/sdk/core/remote/sealed.js'
 export { HostServer, tcpListen } from '@owlto/sdk/core/remote/server.js'
 export { listAddresses, RemoteService } from '@owlto/sdk/core/remote/service.js'
+export { SshSetupService } from '@owlto/sdk/core/remote/ssh-setup.js'
+export * as sshSetupScripts from '@owlto/sdk/core/remote/ssh-setup-scripts.js'
 export { RemoteStore } from '@owlto/sdk/core/remote/store.js'
 export { chooseAgent } from '@owlto/sdk/core/router/agent-choice.js'
 export { RouterCredentials } from '@owlto/sdk/core/router/credentials.js'
@@ -257,6 +259,7 @@ export {
 export { artifactLine, workerReportSchema } from '@owlto/sdk/shared/router.js'
 export { ROUTER_INSTRUCTIONS } from '@owlto/sdk/shared/router-instructions.js'
 export { keystrokesFor } from '@owlto/sdk/shared/simulator-keys.js'
+export { sshSetupStartSchema, sshTargetSchema } from '@owlto/sdk/shared/ssh-setup.js'
 export { cleanThreadTitle, threadTitleSettingsSchema } from '@owlto/sdk/shared/thread-titles.js'
 export {
   buildWorkerMap,

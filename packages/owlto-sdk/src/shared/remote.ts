@@ -24,6 +24,7 @@ import {
   updateChannelSchema,
   workerActionSchema
 } from './router.js'
+import type { SshSetupStart, SshSetupState } from './ssh-setup.js'
 
 /**
  * Remote Router: one Owlto drives the Router of another Owlto it paired with. The host
@@ -483,4 +484,15 @@ export interface RemoteAPI {
   call<M extends RemoteMethod>(input: RemoteCall<M>): Promise<Reply<RemoteResults[M]>>
   onEvent(listener: (envelope: RemoteEventEnvelope) => void): () => void
   onChanged(listener: (overview: RemoteOverview) => void): () => void
+  /** Add device → Mac over SSH (the Mac app only): where the current setup is. */
+  sshSetupState(): Promise<Reply<SshSetupState>>
+  /** Starts installing owlto-server on another Mac over SSH and pairing with it. */
+  sshSetupStart(input: SshSetupStart): Promise<Reply<SshSetupState>>
+  /** Accepts or rejects the other Mac's host key, which the setup waits on. */
+  sshSetupTrustHost(trust: boolean): Promise<Reply<SshSetupState>>
+  /** Stops a running setup, or clears a finished one. */
+  sshSetupCancel(): Promise<Reply<SshSetupState>>
+  /** Lets the user choose an owlto-server darwin package; null when they cancel. */
+  sshSetupPickPackage(): Promise<Reply<string | null>>
+  onSshSetupChanged(listener: (state: SshSetupState) => void): () => void
 }
