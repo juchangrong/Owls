@@ -6,6 +6,7 @@ const { prepareMacSigning } = require('./prepare-mac-signing.cjs')
 const { verifyPackagedApp } = require('./verify-packaged-runtime.cjs')
 const { prepareDmgSize } = require('./prepare-dmg-size.cjs')
 const { icloudInfoPlist, icloudSigning } = require('./mac-icloud-signing.cjs')
+const { prepareLocalMacIdentity } = require('./mac-local-identity.cjs')
 
 const buildMode = process.env.OWLTO_BUILD_MODE === 'debug' ? 'debug' : 'release'
 const isDebug = buildMode === 'debug'
@@ -183,6 +184,17 @@ module.exports = {
     const infoPlistPath = path.join(context.appOutDir, appName, 'Contents', 'Info.plist')
     for (const key of unusedMacPermissionInfoKeys) {
       removePlistKeyIfPresent(infoPlistPath, key)
+    }
+    if (skipNotarize) {
+      // electron-builder does not sign a local build. Give it an identity of its own so macOS
+      // (Local Network privacy, the keychain) does not take it for Electron or the released app.
+      // Last, after every change to the bundle, since it signs.
+      const executableName = execFileSync(
+        '/usr/bin/plutil',
+        ['-extract', 'CFBundleExecutable', 'raw', infoPlistPath],
+        { encoding: 'utf8' }
+      ).trim()
+      prepareLocalMacIdentity(path.join(context.appOutDir, appName), { appId, executableName })
     }
     await prepareDmgSize(context)
     if (!skipNotarize) {
