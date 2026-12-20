@@ -1,20 +1,25 @@
 import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { IpcHandle } from '@owlto/sdk/core/app/rpc.js'
 import type { RemoteService } from '@owlto/sdk/core/remote/service.js'
 import { SshSetupService } from '@owlto/sdk/core/remote/ssh-setup.js'
-import type { SshSetupState } from '@owlto/sdk/shared/ssh-setup.js'
+import type { SshSetupPackages, SshSetupState } from '@owlto/sdk/shared/ssh-setup.js'
 import { app, type BrowserWindow, dialog } from 'electron'
 import { z } from 'zod'
 
 /**
- * Where `package-darwin.sh` puts owlto-server packages built from this checkout. A packaged
- * app ships none, so the user picks one there.
+ * The owlto-server darwin packages a setup uses unless the user chooses one: the ones the Mac
+ * app ships in Resources/owlto-server (build-mac.mjs), or, run from a checkout, the ones
+ * owlto-server's package:darwin builds there.
  */
-function checkoutPackagesDir(): string | null {
-  if (app.isPackaged) return null
-  const dir = resolve(app.getAppPath(), '..', 'owlto-server', 'release')
-  return existsSync(dir) ? dir : null
+function defaultPackagesDir(): { dir: string; source: SshSetupPackages['source'] } | null {
+  const location = app.isPackaged
+    ? { dir: join(process.resourcesPath, 'owlto-server'), source: 'bundled' as const }
+    : {
+        dir: resolve(app.getAppPath(), '..', 'owlto-server', 'release'),
+        source: 'checkout' as const
+      }
+  return existsSync(location.dir) ? location : null
 }
 
 /**
@@ -33,7 +38,8 @@ export function registerSshSetupIpc(
 ): SshSetupService {
   const setup = new SshSetupService({
     home: () => app.getPath('home'),
-    packagesDir: checkoutPackagesDir,
+    packagesDir: defaultPackagesDir,
+    appVersion: () => app.getVersion(),
     appName: localNetworkAppName,
     pair: (input) => remote.pair(input),
     removeDevice: (deviceId) => void remote.removeDevice(deviceId),
@@ -44,7 +50,10 @@ export function registerSshSetupIpc(
         window.webContents.send('owlto:remote-ssh-setup-changed', state)
     }
   })
-  handle('remote-ssh-setup-state', () => setup.snapshot())
+  handle('remote-ssh-setup-state', async () => {
+    await setup.refreshPackages()
+    return setup.snapshot()
+  })
   // The input, the password included, is checked by the service and never logged.
   handle('remote-ssh-setup-start', (input) => setup.start(input))
   handle('remote-ssh-setup-trust-host', (input) => setup.trustHost(z.boolean().parse(input)))
@@ -52,7 +61,7 @@ export function registerSshSetupIpc(
   handle('remote-ssh-setup-pick-package', async () => {
     const window = getWindow()
     const options: Electron.OpenDialogOptions = {
-      defaultPath: checkoutPackagesDir() ?? app.getPath('downloads'),
+      defaultPath: app.getPath('downloads'),
       properties: ['openFile'],
       filters: [{ name: 'owlto-server', extensions: ['gz', 'tgz'] }]
     }

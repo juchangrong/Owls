@@ -10,6 +10,7 @@ import {
   idleSshSetup,
   type SshSetupErrorCode,
   type SshSetupHostKey,
+  type SshSetupPackages,
   type SshSetupState,
   type SshSetupStepId,
   sshSetupStartSchema
@@ -72,8 +73,13 @@ export type SshSetupDeps = {
   /** Runs one local command; tests replace it with a fake Mac. */
   run?: SshRunner
   home: () => string
-  /** Where packages built from this checkout land; null in a packaged app. */
-  packagesDir: () => string | null
+  /**
+   * Where the packages a setup uses unless the user chooses one are: in the app's resources, or
+   * where a checkout builds them; null for none.
+   */
+  packagesDir: () => { dir: string; source: SshSetupPackages['source'] } | null
+  /** This app's version, which its packages should match. */
+  appVersion?: () => string
   pair: (input: { address: string; code: string }) => Promise<RemotePaired>
   removeDevice: (deviceId: string) => void
   localDeviceId: () => string
@@ -190,6 +196,7 @@ type Run = {
  */
 export class SshSetupService {
   private state: SshSetupState = idleSshSetup()
+  private packages: SshSetupPackages | null = null
   private run: Run | null = null
   private readonly exec: SshRunner
   private readonly sleep: (ms: number) => Promise<void>
@@ -204,8 +211,31 @@ export class SshSetupService {
     return {
       ...this.state,
       appName: this.deps.appName?.() ?? null,
-      checkoutPackages: this.deps.packagesDir() !== null
+      defaultPackages: this.packages
     }
+  }
+
+  /** Looks for the default packages again; the renderer asks before it shows the form. */
+  async refreshPackages(): Promise<void> {
+    const location = this.deps.packagesDir()
+    if (!location) {
+      this.packages = null
+      return
+    }
+    const files = await (this.deps.listDir ?? listFiles)(location.dir)
+    const packages = (['arm64', 'x64'] as const).flatMap((arch) => {
+      const name = newestPackage(files, arch)
+      const parsed = name ? parsePackageName(name) : null
+      return parsed ? [parsed] : []
+    })
+    const version = this.deps.appVersion?.()
+    this.packages = packages.length
+      ? {
+          source: location.source,
+          packages,
+          versionMismatch: version !== undefined && packages.some((p) => p.version !== version)
+        }
+      : null
   }
 
   /** Checks the input here: it comes from the renderer, password included. */
@@ -474,7 +504,7 @@ export class SshSetupService {
       if (parsed.arch !== arch) throw new SetupError('package_arch', `${parsed.arch} → ${arch}`)
       return { path: chosen, version: parsed.version }
     }
-    const dir = this.deps.packagesDir()
+    const dir = this.deps.packagesDir()?.dir
     if (!dir) return null
     const name = newestPackage(await (this.deps.listDir ?? listFiles)(dir), arch)
     const parsed = name ? parsePackageName(name) : null

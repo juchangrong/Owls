@@ -1,6 +1,7 @@
 import {
   type SshSetupMode,
   type SshSetupNote,
+  type SshSetupPackages,
   type SshSetupState,
   type SshSetupStep,
   sshTargetSchema
@@ -32,16 +33,27 @@ function fileName(path: string): string {
   return path.split('/').pop() ?? path
 }
 
+/** `2026.12.1800 (arm64, x64)`; packages of one build share a version. */
+function packageList(defaults: SshSetupPackages): string {
+  const versions = [...new Set(defaults.packages.map((pkg) => pkg.version))]
+  return versions
+    .map((version) => {
+      const arches = defaults.packages.filter((pkg) => pkg.version === version).map((p) => p.arch)
+      return `${version} (${arches.join(', ')})`
+    })
+    .join(' · ')
+}
+
 /** The target, how the server keeps running, and which package to install. */
 function SetupForm({
   form,
-  checkoutPackages,
+  defaults,
   onChange,
   onStart
 }: {
   form: Form
-  /** False in a packaged app: it has no packages of its own, so the user chooses one. */
-  checkoutPackages: boolean
+  /** The packages used unless the user chooses one; null when they must choose. */
+  defaults: SshSetupPackages | null
   onChange: (form: Form) => void
   onStart: () => Promise<void>
 }) {
@@ -52,7 +64,7 @@ function SetupForm({
   const ready =
     target.success &&
     (form.mode === 'agent' || form.password.length > 0) &&
-    (form.packagePath !== null || checkoutPackages)
+    (form.packagePath !== null || defaults !== null)
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!ready || pending) return
@@ -111,7 +123,9 @@ function SetupForm({
           <code>
             {form.packagePath
               ? fileName(form.packagePath)
-              : t(checkoutPackages ? 'remote.ssh.packageAuto' : 'remote.ssh.packageNone')}
+              : defaults
+                ? t(`remote.ssh.package.${defaults.source}`, { list: packageList(defaults) })
+                : t('remote.ssh.packageNone')}
           </code>
           <ActionButton
             size="sm"
@@ -122,9 +136,9 @@ function SetupForm({
               return 'quiet'
             }}
           >
-            {t('remote.ssh.packageChoose')}
+            {t(defaults ? 'remote.ssh.packageChooseOther' : 'remote.ssh.packageChoose')}
           </ActionButton>
-          {form.packagePath && checkoutPackages ? (
+          {form.packagePath && defaults ? (
             <Button
               size="sm"
               variant="ghost"
@@ -135,6 +149,9 @@ function SetupForm({
           ) : null}
         </div>
         <small>{t('remote.ssh.packageHelp')}</small>
+        {defaults?.versionMismatch && !form.packagePath ? (
+          <small className="remote-error">{t('remote.ssh.packageMismatch')}</small>
+        ) : null}
       </div>
       <div className="remote-ssh-actions">
         <Button type="submit" size="sm" disabled={!ready} pending={pending}>
@@ -326,7 +343,7 @@ export function SshSetupWizard({ onDone }: { onDone: () => void }) {
       {state.status === 'idle' ? (
         <SetupForm
           form={form}
-          checkoutPackages={state.checkoutPackages}
+          defaults={state.defaultPackages}
           onChange={setForm}
           onStart={begin}
         />

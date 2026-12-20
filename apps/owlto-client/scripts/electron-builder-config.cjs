@@ -54,6 +54,31 @@ function removePlistKeyIfPresent(plistPath, key) {
   }
 }
 
+/**
+ * The owlto-server packages Add device → Mac over SSH installs on another Mac, built by
+ * build-mac.mjs (owlto-server's package:darwin) for this version. They are data: the app copies
+ * one to the other Mac over SSH and never runs it here.
+ */
+function serverPackages() {
+  const release = path.resolve(__dirname, '../../owlto-server/release')
+  const names = fs.existsSync(release)
+    ? fs
+        .readdirSync(release)
+        .filter((name) =>
+          new RegExp(
+            `^owlto-server-${version.replace(/\./g, '\\.')}-darwin-(arm64|x64)\\.tar\\.gz(\\.sha256)?$`
+          ).test(name)
+        )
+        .sort()
+    : []
+  if (!names.some((name) => name.endsWith('.tar.gz'))) {
+    console.warn(
+      `No owlto-server ${version} darwin package in ${release}: Mac over SSH will ask for one.`
+    )
+  }
+  return names.map((name) => ({ from: path.join(release, name), to: `owlto-server/${name}` }))
+}
+
 module.exports = {
   appId,
   productName,
@@ -135,6 +160,7 @@ module.exports = {
     createDesktopShortcut: 'always'
   },
   mac: {
+    extraResources: serverPackages(),
     icon: 'build/icon.icns',
     target: ['dmg', 'zip'],
     identity: skipNotarize ? null : undefined,

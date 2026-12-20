@@ -274,7 +274,7 @@ function setup(mac, overrides = {}) {
   const service = new SshSetupService({
     run: mac.run,
     home: () => home,
-    packagesDir: () => '/repo/apps/owlto-server/release',
+    packagesDir: () => ({ dir: '/repo/apps/owlto-server/release', source: 'checkout' }),
     touchLocalNetwork: async () => null,
     listDir: async () => [{ name: 'owlto-server-2026.12.1800-darwin-arm64.tar.gz', modifiedMs: 1 }],
     sha256: async () => 'f'.repeat(64),
@@ -564,21 +564,76 @@ test('a local-network Mac macOS keeps Owlto from reaching gets the Local Network
   }
 })
 
-test('a packaged app, with no checkout packages, says so in the state', () => {
-  const run = setup(fakeMac(), { packagesDir: () => null, appName: () => 'Owlto' })
+test('the default packages are the newest per chip, and say where they come from', async () => {
+  const none = setup(fakeMac(), { packagesDir: () => null, appName: () => 'Owlto' })
   try {
-    const state = run.service.snapshot()
-    assert.equal(state.checkoutPackages, false)
-    assert.equal(state.appName, 'Owlto')
+    await none.service.refreshPackages()
+    assert.equal(none.service.snapshot().defaultPackages, null)
+    assert.equal(none.service.snapshot().appName, 'Owlto')
+  } finally {
+    none.cleanup()
+  }
+  const listed = []
+  const bundled = setup(fakeMac(), {
+    packagesDir: () => ({ dir: '/Owlto.app/Contents/Resources/owlto-server', source: 'bundled' }),
+    appVersion: () => '2026.12.1800',
+    listDir: async (dir) => {
+      listed.push(dir)
+      return [
+        { name: 'owlto-server-2026.12.1800-darwin-x64.tar.gz', modifiedMs: 2 },
+        { name: 'owlto-server-2026.12.1800-darwin-x64.tar.gz.sha256', modifiedMs: 2 },
+        { name: 'owlto-server-2026.12.1800-darwin-arm64.tar.gz', modifiedMs: 1 },
+        { name: 'owlto-server-2026.12.1800-linux-x64.tar.gz', modifiedMs: 3 }
+      ]
+    }
+  })
+  try {
+    // Nothing is known until the renderer asks; then both chips, in a fixed order.
+    assert.equal(bundled.service.snapshot().defaultPackages, null)
+    await bundled.service.refreshPackages()
+    assert.deepEqual(bundled.service.snapshot().defaultPackages, {
+      source: 'bundled',
+      packages: [
+        { version: '2026.12.1800', arch: 'arm64' },
+        { version: '2026.12.1800', arch: 'x64' }
+      ],
+      versionMismatch: false
+    })
+    assert.deepEqual(listed, ['/Owlto.app/Contents/Resources/owlto-server'])
+  } finally {
+    bundled.cleanup()
+  }
+  const stale = setup(fakeMac(), { appVersion: () => '2027.1.100' })
+  try {
+    await stale.service.refreshPackages()
+    const defaults = stale.service.snapshot().defaultPackages
+    assert.equal(defaults.source, 'checkout')
+    assert.deepEqual(defaults.packages, [{ version: '2026.12.1800', arch: 'arm64' }])
+    assert.equal(defaults.versionMismatch, true)
+  } finally {
+    stale.cleanup()
+  }
+})
+
+test('a Mac whose chip has no default package asks for one', async () => {
+  const mac = fakeMac()
+  const run = setup(
+    {
+      ...mac,
+      run: async (command, args, options) =>
+        args.at(-1)?.includes('uname -s')
+          ? { code: 0, stdout: 'Darwin\nx86_64\n15.5\nme\n/Users/me\n', stderr: '' }
+          : mac.run(command, args, options)
+    },
+    {}
+  )
+  try {
+    run.service.start({ target: 'me@mini', mode: 'agent' })
+    const state = await run.finished
+    assert.equal(state.error.code, 'no_package')
+    assert.equal(state.error.detail, 'x64')
   } finally {
     run.cleanup()
-  }
-  const checkout = setup(fakeMac())
-  try {
-    assert.equal(checkout.service.snapshot().checkoutPackages, true)
-    assert.equal(checkout.service.snapshot().appName, null)
-  } finally {
-    checkout.cleanup()
   }
 })
 

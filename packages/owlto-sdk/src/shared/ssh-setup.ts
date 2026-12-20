@@ -108,6 +108,18 @@ export type SshSetupResult = {
   address: string
 }
 
+/**
+ * The owlto-server packages a setup uses unless the user chooses one: the ones the Mac app ships
+ * (`bundled`), or, run from a checkout, the ones built there (`checkout`).
+ */
+export type SshSetupPackages = {
+  source: 'bundled' | 'checkout'
+  /** The newest per architecture, sorted by architecture. */
+  packages: Array<{ version: string; arch: 'arm64' | 'x64' }>
+  /** Whether one is for another Owlto version than this app; it should not happen. */
+  versionMismatch: boolean
+}
+
 export type SshSetupState = {
   /** `confirm-host` waits for the user to accept the other Mac's host key. */
   status: 'idle' | 'running' | 'confirm-host' | 'done' | 'failed' | 'canceled'
@@ -120,8 +132,8 @@ export type SshSetupState = {
   error: { code: SshSetupErrorCode; detail: string | null } | null
   /** This app's name as System Settings → Privacy & Security → Local Network lists it. */
   appName: string | null
-  /** Whether packages built from this checkout can be found; a packaged app needs a choice. */
-  checkoutPackages: boolean
+  /** Null when there are none: the user chooses a package. */
+  defaultPackages: SshSetupPackages | null
 }
 
 export function idleSshSetup(): SshSetupState {
@@ -135,6 +147,6 @@ export function idleSshSetup(): SshSetupState {
     result: null,
     error: null,
     appName: null,
-    checkoutPackages: false
+    defaultPackages: null
   }
 }

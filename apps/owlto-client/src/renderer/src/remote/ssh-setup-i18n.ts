@@ -19,12 +19,16 @@ export const sshSetupEn = {
   'remote.ssh.passwordLabel': 'That Mac’s password (for sudo)',
   'remote.ssh.passwordHelp': 'Sent once over SSH to sudo on that Mac. Owlto doesn’t save it.',
   'remote.ssh.packageLabel': 'Server package',
-  'remote.ssh.packageAuto': 'Newest one built in this checkout',
+  'remote.ssh.package.bundled': 'Built in · {{list}}',
+  'remote.ssh.package.checkout': 'Built in this checkout · {{list}}',
   'remote.ssh.packageNone': 'Choose a package',
   'remote.ssh.packageChoose': 'Choose…',
-  'remote.ssh.packageReset': 'Use automatic',
+  'remote.ssh.packageChooseOther': 'Choose another…',
+  'remote.ssh.packageReset': 'Use built-in',
   'remote.ssh.packageHelp':
-    'An owlto-server-<version>-darwin-<arch>.tar.gz for that Mac’s chip. Skipped when that version is already installed there.',
+    'Owlto installs the one for that Mac’s chip, and skips the upload when that version is already installed there. Another package must be an owlto-server-<version>-darwin-<arch>.tar.gz.',
+  'remote.ssh.packageMismatch':
+    'The built-in package is for another Owlto version than this app. Choose a matching one if pairing fails.',
   'remote.ssh.start': 'Install and pair',
   'remote.ssh.requirements':
     'Needs key login to that Mac (run ssh-copy-id with the destination in Terminal) and Remote Login turned on in its System Settings → General → Sharing. Owlto never types an SSH password.',
@@ -82,7 +86,7 @@ export const sshSetupEn = {
   'remote.ssh.error.unsupported_arch':
     'There is no owlto-server package for that chip ({{detail}}).',
   'remote.ssh.error.no_package':
-    'No owlto-server package for that Mac’s chip ({{detail}}). Build one with package-darwin.sh, or choose one.',
+    'No owlto-server package for that Mac’s chip ({{detail}}). Choose one for it under Server package.',
   'remote.ssh.error.package_arch': 'That package is for another chip ({{detail}}).',
   'remote.ssh.error.checksum':
     'The package was damaged on the way (its SHA-256 differs). Try again.',
@@ -120,12 +124,16 @@ export const sshSetupZh: Record<keyof typeof sshSetupEn, string> = {
   'remote.ssh.passwordLabel': '那台 Mac 的密码（给 sudo 用）',
   'remote.ssh.passwordHelp': '只通过 SSH 交给那台 Mac 的 sudo 用一次，Owlto 不会保存。',
   'remote.ssh.packageLabel': '服务端安装包',
-  'remote.ssh.packageAuto': '本仓库里最新构建的包',
+  'remote.ssh.package.bundled': '内置 · {{list}}',
+  'remote.ssh.package.checkout': '本仓库里构建的 · {{list}}',
   'remote.ssh.packageNone': '请选择安装包',
   'remote.ssh.packageChoose': '选择…',
-  'remote.ssh.packageReset': '改回自动',
+  'remote.ssh.packageChooseOther': '选择其他…',
+  'remote.ssh.packageReset': '改回内置',
   'remote.ssh.packageHelp':
-    '与那台 Mac 芯片匹配的 owlto-server-<版本>-darwin-<架构>.tar.gz。那台机器上已装了同一版本时会跳过上传。',
+    'Owlto 会安装与那台 Mac 芯片匹配的包；那台机器上已装了同一版本时会跳过上传。自己选的包须是 owlto-server-<版本>-darwin-<架构>.tar.gz。',
+  'remote.ssh.packageMismatch':
+    '内置的安装包与这个 App 的 Owlto 版本不一致。如果配对失败，请选一个匹配的版本。',
   'remote.ssh.start': '安装并配对',
   'remote.ssh.requirements':
     '需要能用密钥登录那台 Mac（在终端里对这个目标运行 ssh-copy-id），并在它的 系统设置 → 通用 → 共享 里打开“远程登录”。Owlto 从不输入 SSH 密码。',
@@ -179,7 +187,7 @@ export const sshSetupZh: Record<keyof typeof sshSetupEn, string> = {
     '那台机器不是 Mac（{{detail}}）。Linux 请用 owlto-server 的 Linux 版本。',
   'remote.ssh.error.unsupported_arch': '这种芯片（{{detail}}）没有 owlto-server 安装包。',
   'remote.ssh.error.no_package':
-    '没有适合那台 Mac 芯片（{{detail}}）的 owlto-server 安装包。请用 package-darwin.sh 打一个，或手动选择。',
+    '没有适合那台 Mac 芯片（{{detail}}）的 owlto-server 安装包。请在「服务端安装包」里选一个。',
   'remote.ssh.error.package_arch': '这个安装包是给另一种芯片的（{{detail}}）。',
   'remote.ssh.error.checksum': '安装包在传输中损坏了（SHA-256 不一致），请重试。',
   'remote.ssh.error.install_failed': '在那台 Mac 上安装失败。',

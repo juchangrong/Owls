@@ -47,6 +47,10 @@ for (const command of [
   ['electron-vite', ['build']],
   // Mini apps load React and the SDK from resources/miniapp-runtime, which is not checked in.
   ['pnpm', ['run', 'build:miniapp-runtime']],
+  // Add device → Mac over SSH installs owlto-server on another Mac from the packages the app
+  // ships in Resources/owlto-server, one per Mac architecture.
+  ['pnpm', ['--filter', 'owlto-server', 'run', 'build']],
+  ['pnpm', ['--filter', 'owlto-server', 'run', 'package:darwin']],
   // The release workflow uploads artifacts after signature and notarization verification.
   [
     'electron-builder',
